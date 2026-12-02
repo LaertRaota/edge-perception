@@ -221,3 +221,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# проект
+.venv/
+runs/
+*.pt
+*.onnx
+*.jpg
+*.mp4
+*.avi
+data/
