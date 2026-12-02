@@ -1,0 +1,12 @@
+# Model
+model:  yolo26n.pt
+device: cpu           # cpu or 0 (GPU)
+imgsz:  640
+conf:   0.1           # minimum detection confidence
+
+# Tracking
+tracker: bytetrack.yaml
+trail_length: 30      # frames of trajectory to draw
+
+# Measurement
+warmup_frames: 10     # excluded from latency stats

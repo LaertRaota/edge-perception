@@ -1,5 +1,5 @@
-YOLO26n, PyTorch, CPU AMD Ryzen AI 9 365, вход 640×384: инференс ≈19.7 мс
-YOLO26n, PyTorch, GPU NVIDIA GeForce RTX 4070 Laptop, вход 640×384: инференс ≈ 14.7 мс
+YOLO26n, PyTorch, CPU AMD Ryzen AI 9 365, 640×384: inference ≈19.7 ms
+YOLO26n, PyTorch, GPU NVIDIA GeForce RTX 4070 Laptop, 640×384: inference ≈ 14.7 ms
 
 P8, 210 MHz, 1.60 W, 0 %
 P8, 210 MHz, 1.61 W, 0 %

@@ -1,5 +1,5 @@
 # Python 3.13
-# PyTorch ставится ОТДЕЛЬНО, до этого файла, с нужной сборкой:
+# PyTorch SEPARATE:
 #   GPU: python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
 #   CPU: python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 torch==2.14.1

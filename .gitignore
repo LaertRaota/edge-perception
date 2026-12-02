@@ -231,3 +231,4 @@ runs/
 *.mp4
 *.avi
 data/
+*.egg-info/
