@@ -34,6 +34,7 @@ class StageTimer:
         self._current["total"] = total
         self.frames.append(self._current)
         self._current = {}
+        self._frame_start = None
 
     def summary(self) -> dict[str, dict[str, float]]:
         kept = self.frames[self.warmup:]
@@ -49,7 +50,6 @@ class StageTimer:
                 "max": float(values.max()),
             }
         return result
-        
 
     def to_csv(self, path: str) -> None:
         keys = list(dict.fromkeys(k for row in self.frames for k in row))

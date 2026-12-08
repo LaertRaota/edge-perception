@@ -53,3 +53,10 @@ def test_to_csv(tmp_path):
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines[0] == "frame,read,total"
     assert len(lines) == 3
+
+def test_end_frame_without_start_raises():
+    timer = StageTimer(clock=FakeClock([0.0, 0.005]))
+    timer.start_frame()
+    timer.end_frame()
+    with pytest.raises(RuntimeError, match="before start_frame"):
+        timer.end_frame()
