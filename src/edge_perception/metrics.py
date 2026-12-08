@@ -54,7 +54,7 @@ class StageTimer:
     def to_csv(self, path: str) -> None:
         keys = list(dict.fromkeys(k for row in self.frames for k in row))
         with open(path, "w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames = ["frame", *keys])
+            writer = csv.DictWriter(f, fieldnames=["frame", *keys])
             writer.writeheader()
             for i, row in enumerate(self.frames):
                 writer.writerow({"frame": i, **row})
