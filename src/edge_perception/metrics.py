@@ -37,7 +37,7 @@ class StageTimer:
         self._frame_start = None
 
     def summary(self) -> dict[str, dict[str, float]]:
-        kept = self.frames[self.warmup:]
+        kept = self.frames[self.warmup :]
         if not kept:
             raise ValueError("no frames left after warmup")
         keys = list(dict.fromkeys(k for frame in kept for k in frame))
