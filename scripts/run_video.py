@@ -1,26 +1,36 @@
 import argparse
 import statistics
 
+import yaml
+
 from edge_perception.pipeline import run
 
-CONFIG = {"model": "yolo26n.pt", "device": "cpu", "imgsz": 640,
-          "conf": 0.1, "tracker": "bytetrack.yaml", "warmup_frames": 10}
 
+def load_config(path: str) -> dict:
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f) or {}
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run detection + tracking on a video")
     parser.add_argument("--source", required=True, help="path to the video file")
+    parser.add_argument("--config", default="configs/pipeline.yaml",
+                        help="path to the pipeline config")
     parser.add_argument("--repeat", type=int, default=1, help="number of runs")
     parser.add_argument("--out", default=None,
                         help="CSV prefix, e.g. results/latency_cpu_4k")
-    return parser.parse_args()
-
+    parser.add_argument("--show", action="store_true",
+                        help="display the video with boxes and trails")
+    args = parser.parse_args()
+    if args.show and args.out:
+        parser.error("--show distorts latency, don't combine it with --out")
+    return args
 
 def main() -> None:
     args = parse_args()
+    config = load_config(args.config)
     totals = []
     for i in range(1, args.repeat + 1):
-        timer = run(CONFIG, args.source)
+        timer = run(config, args.source, show=args.show)
         summary = timer.summary()
         totals.append(summary["total"]["mean"])
         if args.out:
