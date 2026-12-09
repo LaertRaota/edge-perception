@@ -54,6 +54,7 @@ def test_to_csv(tmp_path):
     assert lines[0] == "frame,read,total"
     assert len(lines) == 3
 
+
 def test_end_frame_without_start_raises():
     timer = StageTimer(clock=FakeClock([0.0, 0.005]))
     timer.start_frame()

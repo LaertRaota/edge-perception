@@ -6,8 +6,12 @@ conf:   0.1           # minimum detection confidence
 
 # Tracking
 tracker: bytetrack.yaml
-trail_length: 30      # frames of trajectory to draw
-draw_conf: 0.3      # draw only confident boxes (tracking itself uses conf: 0.1)
+
 
 # Measurement
 warmup_frames: 10     # excluded from latency stats
+
+# Drawing
+trail_length: 30      # frames of trajectory to draw
+draw_conf: 0.3        # draw only confident boxes (tracking itself uses conf: 0.1)
+label_background: True  # label background -> more visible

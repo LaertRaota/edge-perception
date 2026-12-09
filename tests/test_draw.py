@@ -80,8 +80,8 @@ def test_draw_box_draws_in_place():
 def test_draw_box_uses_corners_not_width_height():
     frame = blank_frame()
     draw_box(frame, (20, 30, 60, 80), "", GREEN)
-    assert frame[80, 60].any()          # (x2, y2) corner is drawn; numpy is [row=y, col=x]
-    assert not frame[95, 95].any()      # nothing outside the box
+    assert frame[80, 60].any()  # (x2, y2) corner is drawn; numpy is [row=y, col=x]
+    assert not frame[95, 95].any()  # nothing outside the box
 
 
 def test_draw_box_at_top_edge_does_not_crash():
@@ -101,4 +101,4 @@ def test_draw_trail_needs_two_points():
 def test_draw_trail_draws_line_between_points():
     frame = blank_frame()
     draw_trail(frame, deque([(10, 10), (90, 10)]), GREEN)
-    assert frame[10, 50].any()          # middle of the segment
+    assert frame[10, 50].any()  # middle of the segment
