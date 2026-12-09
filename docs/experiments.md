@@ -1,47 +1,94 @@
-YOLO26n, PyTorch, CPU AMD Ryzen AI 9 365, 640×384: inference ≈19.7 ms
-YOLO26n, PyTorch, GPU NVIDIA GeForce RTX 4070 Laptop, 640×384: inference ≈ 14.7 ms
+# Experiment log
 
-P8, 210 MHz, 1.60 W, 0 %
-P8, 210 MHz, 1.61 W, 0 %
-P8, 210 MHz, 1.62 W, 0 %
-P8, 210 MHz, 1.63 W, 0 %
-P8, 210 MHz, 1.62 W, 0 %
-P8, 210 MHz, 1.61 W, 0 %
-P8, 210 MHz, 1.62 W, 0 %
-P8, 210 MHz, 1.62 W, 0 %
-P8, 210 MHz, 1.62 W, 0 %
-P8, 210 MHz, 1.62 W, 0 %
-P8, 210 MHz, 1.62 W, 0 %
-P0, 1605 MHz, 4.58 W, 0 %
-P0, 1605 MHz, 10.69 W, 0 %
-P0, 1605 MHz, 11.63 W, 5 %
-P4, 1605 MHz, 9.15 W, 4 %
-P0, 1605 MHz, 9.85 W, 7 %
-P3, 1605 MHz, 10.17 W, 4 %
-P5, 480 MHz, 6.08 W, 14 %
-P8, 360 MHz, 2.57 W, 13 %
-P8, 285 MHz, 2.58 W, 15 %
-P8, 240 MHz, 2.48 W, 27 %
-P8, 210 MHz, 2.50 W, 27 %
-P8, 210 MHz, 2.59 W, 25 %
-P8, 210 MHz, 2.50 W, 24 %
-P8, 210 MHz, 2.55 W, 20 %
-P8, 210 MHz, 2.56 W, 20 %
-P8, 210 MHz, 2.17 W, 20 %
-P8, 210 MHz, 2.58 W, 20 %
-P8, 210 MHz, 2.53 W, 20 %
-P8, 210 MHz, 2.51 W, 20 %
-P8, 210 MHz, 2.24 W, 20 %
-P8, 210 MHz, 2.49 W, 20 %
-P8, 210 MHz, 2.20 W, 20 %
-P8, 210 MHz, 2.69 W, 20 %
-P8, 210 MHz, 2.84 W, 39 %
-P8, 210 MHz, 2.51 W, 20 %
-P8, 210 MHz, 2.25 W, 1 %
-P8, 210 MHz, 2.11 W, 0 %
-P8, 210 MHz, 1.70 W, 0 %
+Setup unless stated otherwise: MSI laptop, AMD Ryzen AI 9 365, NVIDIA GeForce RTX 4070 Laptop GPU
+(8 GB), Windows, laptop on AC power, Python 3.13, torch 2.14.1 (CUDA 13.0), Ultralytics 8.4.225,
+YOLO26n, ByteTrack, imgsz 640, batch 1.
 
-### Label readability
+---
+
+## 1. Measurement methodology
+
+**Observations.**
+- The first frame takes ~1.6 s (model initialization); latency stabilizes after 4–5 frames.
+- Single runs differ noticeably from each other (background load, CPU boost behaviour).
+
+**Decisions.**
+- First 10 frames are warm-up and excluded from statistics.
+- Every configuration is run 3 times; results are reported as mean ± std of the per-run means.
+- Besides the mean, p95 and max are reported: a real-time system is limited by its slow frames.
+- Sanity check on every table: `read + track ≈ total`.
+- Background applications are closed during benchmarks. `--show` cannot be combined with `--out`,
+  because displaying frames adds time that does not belong to the pipeline.
+
+---
+
+## 2. GPU power states: a small model underloads the GPU
+
+YOLO26n is too light to keep the RTX 4070 busy: at full clock the GPU is only ~5% utilized,
+so the driver drops it into a power-saving state mid-run and per-frame inference latency
+roughly doubles (≈9 ms → ≈17 ms).
+
+| Phase | P-state | GPU clock | Power | GPU utilization | Inference / frame |
+| --- | --- | --- | --- | --- | --- |
+| Idle, before run | P8 | 210 MHz | ~1.8 W | 0% | — |
+| Start of video (frames 1–75) | P0 / P3 | 1605 MHz | ~10 W | 4–8% | ~9 ms |
+| Rest of video (frames 120–283) | P5 → P8 | 435 → 210 MHz | ~2.5 W | 15–37% | ~17 ms |
+
+Measured with `nvidia-smi --query-gpu=pstate,clocks.gr,power.draw,utilization.gpu --format=csv -l 1`
+(source: 4K clip, model input 640×384, one sample per second).
+Raw log: `results/gpu_pstates_yolo26n_4k.csv`.
+
+For reference, average inference on the same clip: CPU ≈ 19.7 ms, GPU ≈ 14.7 ms.
+
+**Why it matters:** on a robot, frames also arrive one at a time, so a small model can leave
+the accelerator underloaded. Latency must be measured over the whole run (mean and p95),
+not taken from the first frames.
+
+---
+
+## 3. Video decoding and resizing: 4K vs 720p input
+
+The test clip is a vertical phone video (30 FPS, 283 frames). The model always receives
+a 384×640 letterboxed input, but OpenCV first decodes the full frame, and Ultralytics then
+resizes it inside `model.track()`. Re-encoding the same clip to 720p shows the cost of
+pixels the model never uses.
+
+| Source | read (mean) | track (mean) | total (mean) | total (p95) |
+| --- | --- | --- | --- | --- |
+| 2160×3840 (4K) | 9.8 ± 0.8 ms | 23.6 ± 0.4 ms | 33.4 ± 1.2 ms | 37.6 ms |
+| 720×1280 (720p) | 1.3 ± 0.1 ms | 21.1 ± 0.6 ms | 22.5 ± 0.6 ms | 26.0 ms |
+
+Mean ± standard deviation over 3 runs per source; first 10 frames of each run excluded
+as warm-up. CPU inference, conf 0.1.
+Data: `results/latency_cpu_4k_run*.csv`, `results/latency_cpu_720p_run*.csv`.
+
+**Findings**
+
+- Decoding 4K costs ~7× more than 720p (9.8 vs 1.3 ms per frame).
+- `track` is ~2.5 ms slower on 4K, well above run-to-run noise: resizing from the source
+  resolution to 384×640 happens inside the model's preprocessing step.
+- Together, 720p input cuts total latency by a third (33.4 → 22.5 ms, ≈ 30 → 44 FPS).
+- Earlier, less controlled runs on the same 4K clip varied by up to ±14%; with background
+  applications closed and 3 runs per configuration, variation dropped to about ±3%.
+  Measurement conditions matter as much as code.
+
+**Takeaway:** on a robot, the camera should stream at a resolution close to the model input.
+Higher source resolution adds latency twice, in decoding and in resizing.
+
+---
+
+## 4. Two confidence thresholds
+
+- `conf: 0.1` — minimum confidence of detections passed to the tracker. ByteTrack uses
+  low-confidence boxes (0.1–0.25) only to continue existing tracks, e.g. a partially occluded person.
+- `draw_conf: 0.3` — minimum confidence for drawing. Low-confidence boxes are useful to the tracker
+  but look like flickering noise on screen.
+
+Trails are updated before the `draw_conf` filter, so they have no gaps when confidence briefly drops.
+
+---
+
+## 5. Label readability
 
 **Observation.** The first run with `--show` on the 720p test video drew boxes, track IDs,
 trails and per-ID colors correctly, but some labels were hard to read:
@@ -51,6 +98,36 @@ trails and per-ID colors correctly, but some labels were hard to read:
 
 **Change.** Labels are now drawn on a filled background in the track color, with black text.
 If there is no room above the box (object near the top edge), the label is placed inside the box.
+Switchable with `label_background` in `configs/pipeline.yaml`.
 
 **Why it matters.** In a demo the track ID is the main thing the viewer follows.
 If the ID can't be read, tracking quality can't be judged from the video.
+
+<!-- TODO: before / after screenshots in results/ -->
+
+---
+
+## 6. Large track IDs (e.g. #6 → #63)
+
+**Observation.** Track IDs grow much faster than the number of visible people.
+
+**Explanation.** IDs come from a global counter and are never reused. They are consumed by
+(a) tentative tracks from one-frame false positives, (b) tracks hidden by `draw_conf`,
+(c) fragmentation — an object lost for longer than `track_buffer` (30 frames) gets a new ID.
+Only (c) is a tracking error.
+
+**Next step.** Log `frame, track_id, box, conf` to CSV and measure track lifetimes: many 1–3 frame
+tracks point to (a); a new ID appearing where an old one vanished points to (c).
+
+---
+
+## 7. Missed small / distant people
+
+**Observation.** On the 720p test video several distant people (~30–40 px tall) are not drawn.
+
+**Hypotheses.**
+1. Detected, but below `draw_conf` → check with `draw_conf: 0.1`.
+2. Detected, but below ByteTrack's `new_track_thresh` (0.25) → never becomes a track.
+3. Not detected: after letterboxing to 640 they are ~15–20 px tall, at the limit of a nano model.
+
+**Planned test.** `imgsz` 640 vs 1280: recall on distant objects vs latency.

@@ -1,52 +1,113 @@
 # edge-perception
 
-## Observations
+Real-time object detection and tracking on regular and thermal video, measured per pipeline stage
+and optimized for CPU / edge hardware.
 
-### GPU downclocks under light load (RTX 4070 Laptop)
+<!-- TODO: demo GIF here (stage 2: thermal video with boxes and track IDs) -->
 
-YOLO26n is too light to keep the RTX 4070 busy: at full clock the GPU is only ~5% utilized,
-so the driver drops it into a power-saving state mid-run and per-frame inference latency
-roughly doubles (≈9 ms → ≈17 ms).
+## Status
 
-| Phase | P-state | GPU clock | Power | GPU utilization | Inference / frame |
-| --- | --- | --- | --- | --- | --- |
-| Idle, before run | P8 | 210 MHz | ~1.8 W | 0% | — |
-| Start of video (frames 1–75) | P0 / P3 | 1605 MHz | ~10 W | 4–8% | ~9 ms |
-| Rest of video (frames 120–283) | P5 → P8 | 435 → 210 MHz | ~2.5 W | 15–37% | ~17 ms |
+| Stage | What | Status |
+| --- | --- | --- |
+| 1 | Detection + tracking pipeline, per-stage latency, visualization | ✅ done |
+| 2 | Fine-tuning YOLO on FLIR ADAS v2 thermal data | 🚧 in progress |
+| 3 | Preprocessing (CLAHE, denoising) and camera calibration | ⏳ planned |
+| 4 | Export to ONNX / OpenVINO FP32 and INT8, accuracy vs latency | ⏳ planned |
 
-**Setup:** MSI laptop, NVIDIA GeForce RTX 4070 Laptop GPU (8 GB), AMD Ryzen AI 9 365,
-Windows, Python 3.13, torch 2.14.1 (CUDA 13.0), Ultralytics 8.4.225, input 640×384, batch 1.
-Measured with `nvidia-smi --query-gpu=pstate,clocks.gr,power.draw,utilization.gpu --format=csv -l 1`.
+## Pipeline
 
-**Why it matters:** on a robot, frames also arrive one at a time, so a small model can leave
-the accelerator underloaded. Latency must be measured over the whole run (mean and p95),
-not taken from the first frames.
+```
+video → read → detect + track (YOLO26n + ByteTrack) → draw → write / show
+```
 
-### Video decoding and resizing: 4K vs 720p input
+Every stage is timed separately with `StageTimer`; warm-up frames are excluded from statistics.
 
-The test clip is a vertical phone video (30 FPS, 283 frames). The model always receives
-a 384×640 letterboxed input, but OpenCV first decodes the full frame, and Ultralytics then
-resizes it inside `model.track()`. Re-encoding the same clip to 720p shows the cost of
-pixels the model never uses.
+## Quick start
 
-| Source | read (mean) | track (mean) | total (mean) | total (p95) |
+```bash
+git clone https://github.com/LaertRaota/edge-perception.git
+cd edge-perception
+python -m venv .venv
+# Windows: .venv\Scripts\Activate.ps1    Linux/macOS: source .venv/bin/activate
+
+# 1. PyTorch for your hardware (CUDA 13.0 example; use /whl/cpu for CPU only)
+python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+# 2. everything else
+python -m pip install -r requirements.txt
+python -m pip install -e .
+
+python scripts/run_video.py --source path/to/video.mp4 --show
+```
+
+## Usage
+
+```bash
+# live window with boxes, IDs and trails (press q to quit)
+python scripts/run_video.py --source video.mp4 --show
+
+# save the annotated video
+python scripts/run_video.py --source video.mp4 --save results/demo.mp4
+
+# latency benchmark: 3 runs, per-frame CSV for each run
+python scripts/run_video.py --source video.mp4 --repeat 3 --out results/latency_cpu_720p
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `--source` | input video file |
+| `--config` | pipeline config, default `configs/pipeline.yaml` |
+| `--repeat` | number of benchmark runs (mean ± std is printed) |
+| `--out` | CSV prefix for per-frame latency |
+| `--show` | display the annotated video (not allowed together with `--out`) |
+| `--save` | write the annotated video to a file |
+
+All model, tracker and drawing settings live in [`configs/pipeline.yaml`](configs/pipeline.yaml).
+
+## Results — stage 1 (YOLO26n, imgsz 640, batch 1)
+
+CPU: AMD Ryzen AI 9 365. Mean ± std over 3 runs, first 10 frames excluded as warm-up.
+
+| Source | read, ms | track, ms | total, ms | total p95, ms |
 | --- | --- | --- | --- | --- |
-| 2160×3840 (4K) | 9.8 ± 0.8 ms | 23.6 ± 0.4 ms | 33.4 ± 1.2 ms | 37.6 ms |
-| 720×1280 (720p) | 1.3 ± 0.1 ms | 21.1 ± 0.6 ms | 22.5 ± 0.6 ms | 26.0 ms |
+| 2160×3840 (4K) | 9.8 ± 0.8 | 23.6 ± 0.4 | 33.4 ± 1.2 | 37.6 |
+| 720×1280 (720p) | 1.3 ± 0.1 | 21.1 ± 0.6 | 22.5 ± 0.6 | 26.0 |
 
-Mean ± standard deviation over 3 runs per source; first 10 frames of each run excluded
-as warm-up. Setup: AMD Ryzen AI 9 365 (CPU), YOLO26n, PyTorch, imgsz 640, conf 0.1,
-laptop on AC power.
-Data: `results/latency_cpu_4k_run*.csv`, `results/latency_cpu_720p_run*.csv`.
+<!-- TODO: ByteTrack vs BoT-SORT (stage 1, step 9) -->
+<!-- TODO: latency plot from scripts/plot_latency.py -->
 
-**Findings**
+**Key findings**
 
-- Decoding 4K costs ~7× more than 720p (9.8 vs 1.3 ms per frame).
-- `track` is ~2.5 ms slower on 4K, well above run-to-run noise: resizing from the source
-  resolution to 384×640 happens inside the model's preprocessing step.
-- Together, 720p input cuts total latency by a third (33.4 → 22.5 ms, ≈ 30 → 44 FPS).
-- Earlier, less controlled runs on the same 4K clip varied by up to ±14%; 
-  variation dropped to about ±3%. Measurement conditions matter as much as code.
+- **Source resolution costs twice:** 4K adds ~8.5 ms to decoding and ~2.5 ms to resizing inside
+  the model's preprocessing. Streaming 720p cuts total latency by a third (≈ 30 → 44 FPS).
+- **A small model can underload the GPU:** on an RTX 4070 Laptop, YOLO26n keeps the GPU ~5% busy,
+  the driver drops it into a power-saving state mid-run, and inference time roughly doubles
+  (≈ 9 → 17 ms). Latency has to be measured over the whole run, not on the first frames.
+- **Two confidence thresholds:** `conf: 0.1` feeds low-confidence boxes to ByteTrack so tracks
+  survive occlusions; `draw_conf: 0.3` only controls what is shown.
 
-**Takeaway:** on a robot, the camera should stream at a resolution close to the model input.
-Higher source resolution adds latency twice, in decoding and in resizing.
+Methodology, raw data and details: [docs/experiments.md](docs/experiments.md).
+
+## Project structure
+
+```
+configs/            pipeline and dataset configs
+src/edge_perception/
+  pipeline.py       read → track → draw → write loop
+  draw.py           boxes, labels, track trails
+  metrics.py        StageTimer: per-stage latency, mean / p95 / max, CSV
+scripts/run_video.py  command-line entry point
+tests/              pytest unit tests
+results/            latency CSVs and plots
+docs/experiments.md experiment log
+```
+
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+## Data and license
+
+- FLIR ADAS v2 is used for research and is **not** redistributed in this repository.
+- Ultralytics YOLO is AGPL-3.0, so this project is released under AGPL-3.0 as well.
