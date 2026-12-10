@@ -9,7 +9,7 @@ and optimized for CPU / edge hardware.
 
 | Stage | What | Status |
 | --- | --- | --- |
-| 1 | Detection + tracking pipeline, per-stage latency, visualization | ✅ done |
+| 1 | Detection + tracking pipeline, per-stage latency, visualization | ✅ core done · latency plot and tracker comparison pending |
 | 2 | Fine-tuning YOLO on FLIR ADAS v2 thermal data | 🚧 in progress |
 | 3 | Preprocessing (CLAHE, denoising) and camera calibration | ⏳ planned |
 | 4 | Export to ONNX / OpenVINO FP32 and INT8, accuracy vs latency | ⏳ planned |
@@ -86,6 +86,16 @@ CPU: AMD Ryzen AI 9 365. Mean ± std over 3 runs, first 10 frames excluded as wa
   survive occlusions; `draw_conf: 0.3` only controls what is shown.
 
 Methodology, raw data and details: [docs/experiments.md](docs/experiments.md).
+
+## Results — stage 2 (fine-tuning on FLIR ADAS v2 thermal)
+
+| Model | mAP50 | mAP50-95 | Recall |
+| --- | --- | --- | --- |
+| YOLO26n, COCO weights | 0.257 | 0.152 | 0.229 |
+| YOLO26n, fine-tuned on FLIR | **0.603** | **0.374** | **0.555** |
+
+The COCO model misses most objects in thermal images; fine-tuning on 10.7k thermal frames
+raises mAP50 2.3×. Per-class results: [docs/experiments.md](docs/experiments.md).
 
 ## Project structure
 

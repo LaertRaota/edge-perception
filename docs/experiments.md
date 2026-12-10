@@ -131,3 +131,38 @@ tracks point to (a); a new ID appearing where an old one vanished points to (c).
 3. Not detected: after letterboxing to 640 they are ~15–20 px tall, at the limit of a nano model.
 
 **Planned test.** `imgsz` 640 vs 1280: recall on distant objects vs latency.
+
+---
+
+## 8. Fine-tuning on FLIR ADAS v2 thermal
+
+**Data.** FLIR ADAS v2, thermal 640×512. Train 10,742 images, val 1,144 images (48 without
+objects). Six road-user classes kept: person, bike, car, motor, bus, truck; rare classes
+(<30 boxes) and static infrastructure (light, sign, hydrant) dropped. Boxes clipped to the image.
+Val has 12,048 boxes after Ultralytics removed 5 duplicate boxes in one image of the original
+annotations.
+
+**Training.** YOLO26n from COCO weights, imgsz 640, batch 16, `time=7`, `patience=20`,
+RTX 4070 Laptop (~1.5 min per epoch, ~3 GB GPU memory). Interrupted once and resumed from
+`last.pt`. Early stopping at epoch 83, best epoch 63.
+
+**Before vs after** (same val set, same settings; the COCO model was evaluated with labels
+remapped to COCO class ids):
+
+| Class | mAP50 before | mAP50 after | mAP50-95 before | mAP50-95 after |
+| --- | --- | --- | --- | --- |
+| all | 0.257 | 0.603 | 0.152 | 0.374 |
+| person | 0.409 | 0.787 | 0.218 | 0.443 |
+| bike | 0.269 | 0.490 | 0.146 | 0.298 |
+| car | 0.566 | 0.841 | 0.358 | 0.589 |
+| motor | 0.129 | 0.710 | 0.064 | 0.384 |
+| bus | 0.163 | 0.616 | 0.125 | 0.415 |
+| truck | 0.006 | 0.172 | 0.003 | 0.114 |
+
+**Findings.**
+- Fine-tuning raises mAP50 2.3× (0.257 → 0.603). The COCO model has reasonable precision (0.46)
+  but low recall (0.23): it misses most objects in thermal images (domain shift from RGB).
+  After fine-tuning recall is 0.56.
+- Truck stays weak (0.17 mAP50): only 829 training boxes, and trucks are easy to confuse
+  with cars and buses.
+- Motor and truck have fewer than 60 validation boxes, so their AP is noisy.
